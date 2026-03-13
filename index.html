@@ -1,0 +1,1689 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>全链路设计的新范式：Claude Code</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;700;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans:    ['"Inter"', '"Noto Sans SC"', 'sans-serif'],
+            display: ['"Space Grotesk"', '"Inter"', 'sans-serif'],
+            zh:      ['"Noto Sans SC"', '"Inter"', 'sans-serif'],
+            mono:    ['"JetBrains Mono"', '"Fira Code"', 'monospace'],
+          },
+          colors: {
+            ink:    '#05050c',
+            base:   '#0c0c17',
+            panel:  '#111120',
+            card:   '#14141f',
+            rim:    'rgba(255,255,255,0.07)',
+          },
+          animation: {
+            'fade-up':    'fadeUp 0.8s cubic-bezier(0.22,1,0.36,1) forwards',
+            'fade-in':    'fadeIn 0.6s ease forwards',
+            'float':      'float 7s ease-in-out infinite',
+            'float2':     'float 7s ease-in-out 2.5s infinite',
+            'pulse-slow': 'pulse 5s cubic-bezier(0.4,0,0.6,1) infinite',
+            'beam':       'beam 3.5s linear infinite',
+            'blink':      'blink 1.1s step-end infinite',
+          },
+          keyframes: {
+            fadeUp:  { '0%': { opacity:'0', transform:'translateY(30px)' }, '100%': { opacity:'1', transform:'translateY(0)' } },
+            fadeIn:  { '0%': { opacity:'0' }, '100%': { opacity:'1' } },
+            float:   { '0%,100%': { transform:'translateY(0px)' }, '50%': { transform:'translateY(-16px)' } },
+            beam:    { '0%': { transform:'translateX(-120%)' }, '100%': { transform:'translateX(500%)' } },
+            blink:   { '0%,100%': { opacity:'1' }, '50%': { opacity:'0' } },
+          },
+        }
+      }
+    }
+  </script>
+  <style>
+    /* ─ Base ─ */
+    html { background:#05050c; color-scheme:dark; }
+    ::selection { background:rgba(109,89,255,.35); color:#fff; }
+    ::-webkit-scrollbar { width:5px; }
+    ::-webkit-scrollbar-track { background:#05050c; }
+    ::-webkit-scrollbar-thumb { background:rgba(109,89,255,.35); border-radius:4px; }
+
+    /* ─ Noise ─ */
+    .noise::before {
+      content:''; position:fixed; inset:0; pointer-events:none; z-index:1;
+      background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+    }
+
+    /* ─ Grid ─ */
+    .grid-bg {
+      background-image:
+        linear-gradient(rgba(100,80,255,.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(100,80,255,.05) 1px, transparent 1px);
+      background-size:52px 52px;
+    }
+
+    /* ─ Orb ─ */
+    .orb { border-radius:9999px; filter:blur(90px); position:absolute; pointer-events:none; }
+
+    /* ─ Gradient text ─ */
+    .g-text {
+      background:linear-gradient(135deg,#bdb4ff 0%,#a78bfa 30%,#818cf8 60%,#67e8f9 100%);
+      -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text;
+    }
+    .g-text-white {
+      background:linear-gradient(135deg,#fff 0%,#e0e7ff 50%,#c4b5fd 100%);
+      -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text;
+    }
+    .g-text-warm {
+      background:linear-gradient(135deg,#f9a8d4 0%,#c4b5fd 45%,#93c5fd 100%);
+      -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text;
+    }
+
+    /* ─ Glass CTA (毛玻璃) ─ */
+    .glass-cta {
+      position:relative; overflow:hidden;
+      background:rgba(109,89,255,.18);
+      border:1px solid rgba(139,92,246,.45);
+      backdrop-filter:blur(20px) saturate(180%);
+      -webkit-backdrop-filter:blur(20px) saturate(180%);
+      box-shadow:0 8px 32px rgba(109,89,255,.22), inset 0 1px 0 rgba(255,255,255,.18);
+      transition:transform .25s cubic-bezier(.34,1.56,.64,1), box-shadow .25s ease, background .2s;
+    }
+    .glass-cta::before {
+      content:''; position:absolute; top:0; left:8%; width:84%; height:45%;
+      background:linear-gradient(180deg, rgba(255,255,255,.14) 0%, transparent 100%);
+      border-radius:0 0 60% 60%; pointer-events:none;
+    }
+    .glass-cta::after {
+      content:''; position:absolute; inset:0;
+      background:linear-gradient(135deg,rgba(139,92,246,.25),rgba(59,130,246,.15));
+      opacity:0; transition:opacity .25s;
+    }
+    .glass-cta:hover { transform:translateY(-2px) scale(1.015); }
+    .glass-cta:hover::after { opacity:1; }
+    .glass-cta:hover {
+      box-shadow:0 16px 48px rgba(109,89,255,.38), 0 0 64px rgba(109,89,255,.15), inset 0 1px 0 rgba(255,255,255,.25);
+    }
+    .glass-cta:active { transform:scale(.97); }
+    .glass-cta span { position:relative; z-index:2; }
+
+    /* ─ Ghost CTA ─ */
+    .ghost-cta {
+      background:rgba(255,255,255,.05);
+      border:1px solid rgba(255,255,255,.12);
+      backdrop-filter:blur(16px);
+      -webkit-backdrop-filter:blur(16px);
+      transition:background .2s, border-color .2s, transform .2s;
+    }
+    .ghost-cta:hover {
+      background:rgba(255,255,255,.1);
+      border-color:rgba(255,255,255,.22);
+      transform:translateY(-1px);
+    }
+
+    /* ─ Card ─ */
+    .card {
+      background:linear-gradient(145deg, rgba(17,17,32,.92), rgba(12,12,23,.96));
+      border:1px solid rgba(255,255,255,.06);
+      transition:border-color .3s, transform .3s, box-shadow .3s;
+    }
+    .card:hover {
+      border-color:rgba(139,92,246,.28);
+      transform:translateY(-5px);
+      box-shadow:0 24px 64px rgba(0,0,0,.45), 0 0 32px rgba(109,89,255,.08);
+    }
+
+    /* ─ Nav ─ */
+    .nav-bar {
+      background:rgba(5,5,12,.78);
+      backdrop-filter:blur(22px) saturate(160%);
+      -webkit-backdrop-filter:blur(22px) saturate(160%);
+      border-bottom:1px solid rgba(255,255,255,.05);
+    }
+
+    /* ─ Terminal window ─ */
+    .term {
+      background:rgba(6,6,14,.96);
+      border:1px solid rgba(255,255,255,.07);
+      box-shadow:0 40px 100px rgba(0,0,0,.65), 0 0 0 1px rgba(255,255,255,.04);
+    }
+    .term-dot { width:11px; height:11px; border-radius:50%; }
+    .cursor { display:inline-block; width:2px; height:1em; background:#8b5cf6; animation:blink 1.1s step-end infinite; vertical-align:text-bottom; margin-left:1px; }
+
+    /* ─ Badge ─ */
+    .badge {
+      display:inline-flex; align-items:center; gap:6px;
+      background:rgba(109,89,255,.12);
+      border:1px solid rgba(139,92,246,.25);
+      color:#c4b5fd;
+      font-size:.68rem; letter-spacing:.14em; text-transform:uppercase;
+      padding:3px 12px; border-radius:999px;
+    }
+
+    /* ─ Section divider ─ */
+    .divider { height:1px; background:linear-gradient(90deg,transparent,rgba(109,89,255,.35),rgba(59,130,246,.25),transparent); }
+
+    /* ─ Reveal ─ */
+    .reveal { opacity:0; transform:translateY(26px); transition:opacity .75s ease, transform .75s ease; }
+    .reveal.visible { opacity:1; transform:none; }
+
+    /* ─ Beam ─ */
+    .beam-line {
+      position:absolute; top:0; left:0; width:24%; height:100%;
+      background:linear-gradient(90deg,transparent,rgba(255,255,255,.035),transparent);
+      animation:beam 3.5s linear infinite;
+    }
+
+    /* ─ Timeline ─ */
+    .tl-line {
+      position:absolute; left:23px; top:0; bottom:0; width:1px;
+      background:linear-gradient(180deg,transparent,rgba(139,92,246,.5) 20%,rgba(59,130,246,.4) 80%,transparent);
+    }
+
+    /* ─ Comparison highlight ─ */
+    .comp-yes { background:linear-gradient(135deg,rgba(139,92,246,.08),rgba(59,130,246,.06)); border-color:rgba(139,92,246,.2) !important; }
+
+    /* ─ Stat ─ */
+    .stat-num {
+      font-family:'Space Grotesk','Inter',sans-serif; font-weight:700;
+      font-size:clamp(2.2rem,5vw,3.4rem);
+      background:linear-gradient(135deg,#a78bfa,#60a5fa);
+      -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text;
+    }
+  </style>
+</head>
+
+<body class="noise bg-ink text-white font-sans antialiased overflow-x-hidden">
+
+  <!-- ═══════════════ NAV ═══════════════ -->
+  <nav class="nav-bar fixed top-0 left-0 right-0 z-50">
+    <div class="max-w-7xl mx-auto px-6 h-[62px] flex items-center justify-between">
+
+      <div class="flex items-center gap-3">
+        <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-violet-600 to-blue-500 flex items-center justify-center flex-shrink-0">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
+          </svg>
+        </div>
+        <span class="font-zh font-semibold text-sm text-white/85 tracking-wide">Claude Code</span>
+        <span class="badge hidden sm:inline-flex">设计宣讲会</span>
+      </div>
+
+      <div class="hidden md:flex items-center gap-7 text-[13px] text-white/45 font-medium">
+        <a href="#pain"     class="hover:text-white/85 transition-colors">痛点拆解</a>
+        <a href="#solution" class="hover:text-white/85 transition-colors">核心优势</a>
+        <a href="#workflow" class="hover:text-white/85 transition-colors">工作流</a>
+        <a href="#audience" class="hover:text-white/85 transition-colors">适合人群</a>
+      </div>
+
+      <a href="#register" class="glass-cta font-zh font-semibold text-[13px] text-white/90 px-5 py-2 rounded-full cursor-pointer">
+        <span>立即报名</span>
+      </a>
+    </div>
+  </nav>
+
+
+  <!-- ═══════════════ HERO ═══════════════ -->
+  <section class="relative min-h-screen grid-bg flex flex-col items-center justify-center px-6 pt-24 pb-24 overflow-hidden">
+
+    <!-- Orbs -->
+    <div class="orb w-[780px] h-[780px] opacity-[.18]" style="background:radial-gradient(circle,#6b5af6,transparent 68%); top:-260px; left:50%; transform:translateX(-50%)"></div>
+    <div class="orb w-[450px] h-[450px] opacity-[.12]" style="background:radial-gradient(circle,#a78bfa,transparent 65%); bottom:-60px; right:-120px"></div>
+    <div class="orb w-[320px] h-[320px] opacity-[.09]" style="background:radial-gradient(circle,#06b6d4,transparent 65%); top:40%; left:-80px; animation:float 8s ease-in-out infinite"></div>
+
+    <!-- Pre-badge -->
+    <div class="animate-fade-in mb-8" style="animation-delay:.1s;opacity:0">
+      <span class="badge">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse-slow"></span>
+        2026 · UI/UX &amp; 前端效率工作坊
+      </span>
+    </div>
+
+    <!-- Headline -->
+    <h1 class="text-center max-w-5xl animate-fade-up" style="animation-delay:.2s;opacity:0">
+      <span class="block font-zh font-black leading-[1.06] tracking-[-0.025em] g-text-white"
+            style="font-size:clamp(2.5rem,6.5vw,5.4rem)">
+        全链路设计的新范式
+      </span>
+      <span class="block font-display font-bold leading-[1.08] tracking-[-0.03em] g-text mt-2"
+            style="font-size:clamp(2.8rem,7vw,6rem)">
+        Claude Code
+      </span>
+    </h1>
+
+    <!-- Sub-headline -->
+    <p class="font-zh text-center text-white/45 max-w-2xl mt-8 text-lg md:text-xl leading-relaxed font-light animate-fade-up" style="animation-delay:.38s;opacity:0">
+      从概念到真实代码，比常规 AI 助手更纯粹的自动化构建
+    </p>
+    <p class="font-zh text-center text-white/28 max-w-xl mt-3 text-sm md:text-base leading-relaxed animate-fade-up" style="animation-delay:.48s;opacity:0">
+      为在校设计学生 &amp; 零基础转行学员专题定制 · 突破岗前技能门槛的最短路径
+    </p>
+
+    <!-- CTA row -->
+    <div class="flex flex-col sm:flex-row items-center gap-4 mt-12 animate-fade-up" style="animation-delay:.6s;opacity:0">
+      <a href="#solution" class="glass-cta font-zh font-semibold text-base text-white/95 px-9 py-3.5 rounded-full cursor-pointer flex items-center gap-2.5 group">
+        <span>探索核心能力</span>
+        <svg class="w-4 h-4 relative z-10 group-hover:translate-x-0.5 transition-transform" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+      </a>
+      <a href="#workflow" class="ghost-cta font-zh font-medium text-base text-white/65 px-9 py-3.5 rounded-full cursor-pointer flex items-center gap-2">
+        <svg class="w-4 h-4 text-violet-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        查看工作流演示
+      </a>
+    </div>
+
+    <!-- Feature pills -->
+    <div class="flex flex-wrap justify-center gap-3 mt-14 animate-fade-up" style="animation-delay:.75s;opacity:0">
+      <div class="flex items-center gap-2 text-xs text-white/38 font-zh">
+        <span class="w-1 h-1 rounded-full bg-emerald-400"></span>直接操作项目文件
+      </div>
+      <span class="text-white/12 text-sm hidden sm:inline">·</span>
+      <div class="flex items-center gap-2 text-xs text-white/38 font-zh">
+        <span class="w-1 h-1 rounded-full bg-blue-400"></span>全代码库上下文感知
+      </div>
+      <span class="text-white/12 text-sm hidden sm:inline">·</span>
+      <div class="flex items-center gap-2 text-xs text-white/38 font-zh">
+        <span class="w-1 h-1 rounded-full bg-violet-400"></span>无需配置 IDE 插件
+      </div>
+      <span class="text-white/12 text-sm hidden sm:inline">·</span>
+      <div class="flex items-center gap-2 text-xs text-white/38 font-zh">
+        <span class="w-1 h-1 rounded-full bg-cyan-400"></span>中文自然语言驱动
+      </div>
+    </div>
+
+    <!-- Terminal card -->
+    <div class="w-full max-w-2xl mt-20 animate-float animate-fade-up" style="animation-delay:.9s;opacity:0">
+      <div class="term rounded-2xl overflow-hidden">
+        <div class="flex items-center gap-2 px-5 py-3.5 border-b border-white/[.05] relative overflow-hidden">
+          <div class="beam-line"></div>
+          <div class="term-dot bg-[#ff5f56]"></div>
+          <div class="term-dot bg-[#ffbd2e]"></div>
+          <div class="term-dot bg-[#27c93f]"></div>
+          <span class="ml-3 font-mono text-xs text-white/30">claude — ~/design-project</span>
+          <span class="ml-auto font-mono text-xs text-emerald-400/65 flex items-center gap-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>active
+          </span>
+        </div>
+        <div class="p-6 font-mono text-sm leading-[1.85] overflow-x-auto">
+          <div>
+            <span class="text-violet-400">$</span>
+            <span class="text-white/80 ml-2">claude </span>
+            <span class="text-emerald-300">"把这个 Figma 定价页设计稿转成响应式 React 组件，Tailwind CSS，支持深色模式"</span>
+          </div>
+          <div class="text-white/30 text-xs mt-1.5 space-y-0.5">
+            <p>▸ 读取设计稿截图… <span class="text-cyan-400/75">解析 8 个组件区块</span></p>
+            <p>▸ 分析色彩规范与间距系统…</p>
+            <p>▸ 生成 <span class="text-violet-400/75">PricingPage.tsx</span> · 安装依赖 · 配置 Tailwind</p>
+            <p>▸ 运行构建 <span class="text-emerald-400/75">✓ 编译通过 · 0 错误</span></p>
+          </div>
+          <div class="mt-3 space-y-0.5 text-xs">
+            <p><span class="text-emerald-400">✓</span> <span class="text-white/70">PricingCard.tsx</span> <span class="text-white/25">— 3 variants · responsive</span></p>
+            <p><span class="text-emerald-400">✓</span> <span class="text-white/70">PricingToggle.tsx</span> <span class="text-white/25">— monthly / yearly switch</span></p>
+            <p><span class="text-emerald-400">✓</span> <span class="text-white/70">tailwind.config.js</span> <span class="text-white/25">— design tokens synced</span></p>
+          </div>
+          <p class="mt-3 text-cyan-300/65 text-xs">完成 · 3 文件已写入 · 可直接在浏览器预览<span class="cursor ml-0.5"></span></p>
+        </div>
+      </div>
+      <p class="text-center text-xs text-white/20 font-zh mt-3">真实演示场景 · 无需手写一行代码</p>
+    </div>
+
+    <!-- Scroll hint -->
+    <div class="absolute bottom-7 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 text-white/20 text-xs animate-pulse-slow font-zh tracking-widest">
+      <span>向下探索</span>
+      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M19 9l-7 7-7-7"/></svg>
+    </div>
+  </section>
+
+
+  <!-- ═══════════════ STATS BAR ═══════════════ -->
+  <section class="py-14 border-y border-white/[.05] bg-panel relative overflow-hidden">
+    <div class="orb w-[600px] h-[80px] opacity-[.04]" style="background:linear-gradient(90deg,#6b5af6,#a78bfa); top:50%; left:50%; transform:translate(-50%,-50%)"></div>
+    <div class="max-w-5xl mx-auto px-6 grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
+      <div class="reveal">
+        <div class="stat-num">10×</div>
+        <div class="text-xs text-white/35 font-zh mt-1 tracking-wide">界面落地速度</div>
+      </div>
+      <div class="reveal" style="transition-delay:.08s">
+        <div class="stat-num">0</div>
+        <div class="text-xs text-white/35 font-zh mt-1 tracking-wide">前端基础要求</div>
+      </div>
+      <div class="reveal" style="transition-delay:.16s">
+        <div class="stat-num">1.5h</div>
+        <div class="text-xs text-white/35 font-zh mt-1 tracking-wide">掌握核心工作流</div>
+      </div>
+      <div class="reveal" style="transition-delay:.24s">
+        <div class="stat-num">∞</div>
+        <div class="text-xs text-white/35 font-zh mt-1 tracking-wide">可迭代设计可能</div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ═══════════════ CORE USE CASES ═══════════════ -->
+  <section id="usecases" class="py-28 px-6 relative overflow-hidden bg-panel">
+    <div class="orb w-[520px] h-[420px] opacity-[.08]" style="background:radial-gradient(ellipse,#6b5af6,transparent 65%); top:-60px; right:-100px"></div>
+    <div class="orb w-[300px] h-[300px] opacity-[.06]" style="background:radial-gradient(circle,#06b6d4,transparent 65%); bottom:-40px; left:-60px"></div>
+
+    <div class="max-w-6xl mx-auto">
+
+      <div class="text-center mb-16 reveal">
+        <span class="badge mb-5">核心应用场景</span>
+        <h2 class="font-zh font-black text-3xl md:text-[2.6rem] text-white leading-tight tracking-[-0.025em]">
+          四大场景，<span class="g-text">全面覆盖设计落地链路</span>
+        </h2>
+        <p class="font-zh text-white/35 mt-4 max-w-lg mx-auto leading-relaxed">
+          从图标生成到复杂交互，Claude Code 重新定义每一个设计工作节点
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+
+        <!-- Card 1: UI图标全自动生成 -->
+        <div class="card rounded-2xl p-6 reveal flex flex-col gap-5">
+          <div class="w-12 h-12 rounded-xl bg-violet-500/10 border border-violet-500/20 flex items-center justify-center flex-shrink-0 transition-transform duration-300 group-hover:scale-110">
+            <svg class="w-6 h-6 text-violet-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6L12 2z"/>
+            </svg>
+          </div>
+          <div>
+            <h3 class="font-zh font-bold text-white text-base mb-2.5 leading-snug">UI 图标全自动生成</h3>
+            <p class="font-zh text-[13px] text-white/40 leading-relaxed">
+              用自然语言直接生成符合现代设计规范的 SVG 矢量图标代码，告别繁琐的路径勾勒。
+            </p>
+          </div>
+          <div class="mt-auto pt-4 border-t border-white/[.05]">
+            <span class="font-mono text-[11px] text-violet-400/55">"生成一个线性风格的通知铃铛图标"</span>
+          </div>
+        </div>
+
+        <!-- Card 2: 草图秒变高保真 -->
+        <div class="card rounded-2xl p-6 reveal flex flex-col gap-5" style="transition-delay:.08s">
+          <div class="w-12 h-12 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center flex-shrink-0">
+            <svg class="w-6 h-6 text-blue-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path d="M12 20h9"/>
+              <path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/>
+            </svg>
+          </div>
+          <div>
+            <h3 class="font-zh font-bold text-white text-base mb-2.5 leading-snug">草图秒变高保真</h3>
+            <p class="font-zh text-[13px] text-white/40 leading-relaxed">
+              支持读取手绘草图或低保真线框图，一键输出包含完整 CSS 样式的响应式高保真前端组件。
+            </p>
+          </div>
+          <div class="mt-auto pt-4 border-t border-white/[.05]">
+            <span class="font-mono text-[11px] text-blue-400/55">wireframe.png → PricingPage.tsx</span>
+          </div>
+        </div>
+
+        <!-- Card 3: 界面智能诊断与重构 -->
+        <div class="card rounded-2xl p-6 reveal flex flex-col gap-5" style="transition-delay:.16s">
+          <div class="w-12 h-12 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center flex-shrink-0">
+            <svg class="w-6 h-6 text-cyan-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path d="M11 4a7 7 0 1 0 0 14A7 7 0 0 0 11 4z"/>
+              <path d="m21 21-4.35-4.35"/>
+              <path d="M11 8v3m0 0v3m0-3h3m-3 0H8"/>
+            </svg>
+          </div>
+          <div>
+            <h3 class="font-zh font-bold text-white text-base mb-2.5 leading-snug">界面智能诊断与重构</h3>
+            <p class="font-zh text-[13px] text-white/40 leading-relaxed">
+              自动审查现有 UI 界面的交互缺陷，给出修改建议，并直接输出优化后的界面代码。
+            </p>
+          </div>
+          <div class="mt-auto pt-4 border-t border-white/[.05]">
+            <span class="font-mono text-[11px] text-cyan-400/55">诊断 → 建议 → 输出修复代码</span>
+          </div>
+        </div>
+
+        <!-- Card 4: 复杂UX逻辑无缝落地 -->
+        <div class="card rounded-2xl p-6 reveal flex flex-col gap-5" style="transition-delay:.24s">
+          <div class="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center flex-shrink-0">
+            <svg class="w-6 h-6 text-emerald-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+            </svg>
+          </div>
+          <div>
+            <h3 class="font-zh font-bold text-white text-base mb-2.5 leading-snug">复杂 UX 逻辑无缝落地</h3>
+            <p class="font-zh text-[13px] text-white/40 leading-relaxed">
+              针对 B 端等复杂交互场景，直接将交互逻辑转化为真实可运行的代码 Demo。
+            </p>
+          </div>
+          <div class="mt-auto pt-4 border-t border-white/[.05]">
+            <span class="font-mono text-[11px] text-emerald-400/55">交互逻辑 → 可运行 Demo</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <div class="divider mx-8"></div>
+
+
+  <!-- ═══════════════ WHY CLAUDE CODE ═══════════════ -->
+  <section id="why" class="py-28 px-6 relative overflow-hidden">
+    <div class="orb w-[480px] h-[480px] opacity-[.08]" style="background:radial-gradient(circle,#6b5af6,transparent 65%); bottom:-80px; left:-100px"></div>
+    <div class="orb w-[280px] h-[280px] opacity-[.06]" style="background:radial-gradient(circle,#a78bfa,transparent 65%); top:0; right:5%"></div>
+
+    <div class="max-w-6xl mx-auto">
+
+      <div class="text-center mb-16 reveal">
+        <span class="badge mb-5">为什么选择 Claude Code？</span>
+        <h2 class="font-zh font-black text-3xl md:text-[2.6rem] text-white leading-tight tracking-[-0.025em]">
+          Agent 特性，<span class="g-text">降维碾压传统 AI 工具</span>
+        </h2>
+        <p class="font-zh text-white/35 mt-4 max-w-xl mx-auto leading-relaxed">
+          不是更好的 AI 助手——是完全不同维度的智能体工作流
+        </p>
+      </div>
+
+      <div class="space-y-5">
+
+        <!-- Row 1: 纯粹的终端原生体验 -->
+        <div class="card rounded-2xl overflow-hidden reveal">
+          <div class="grid lg:grid-cols-[2fr_3fr]">
+            <div class="p-8 lg:p-10 flex flex-col justify-center border-b lg:border-b-0 lg:border-r border-white/[.05]">
+              <div class="flex items-start gap-4 mb-5">
+                <div class="w-12 h-12 rounded-2xl bg-violet-500/10 border border-violet-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <svg class="w-6 h-6 text-violet-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <rect x="2" y="3" width="20" height="14" rx="2"/>
+                    <path d="M8 21h8M12 17v4"/>
+                    <path d="M7 8l3 3-3 3"/>
+                    <path d="M13 14h4"/>
+                  </svg>
+                </div>
+                <div>
+                  <div class="font-zh text-[11px] text-violet-400 uppercase tracking-[.18em] mb-1">01</div>
+                  <h3 class="font-zh font-bold text-white text-xl leading-snug">纯粹的终端原生体验</h3>
+                </div>
+              </div>
+              <p class="font-zh text-sm text-white/45 leading-[1.9]">
+                无需频繁切换软件窗口，无需手动框选代码，直接在终端读取本地所有设计资产与项目文件。
+              </p>
+            </div>
+            <div class="p-8 lg:p-10 flex flex-col justify-center gap-4">
+              <div class="flex items-start gap-3 font-zh text-sm text-white/55">
+                <svg class="w-4 h-4 text-violet-400/80 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                Figma 导出文件、本地设计稿、代码库——一个终端窗口全部搞定
+              </div>
+              <div class="flex items-start gap-3 font-zh text-sm text-white/55">
+                <svg class="w-4 h-4 text-violet-400/80 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                无需安装任何 IDE 插件，系统环境开箱即用，零配置启动
+              </div>
+              <div class="flex items-start gap-3">
+                <svg class="w-4 h-4 text-rose-400/60 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                <span class="font-zh text-sm text-white/28">传统可视化 AI 工具：每次都需切窗口、手动复制粘贴</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 2: 极致的自动化执行 -->
+        <div class="card rounded-2xl overflow-hidden reveal" style="transition-delay:.1s">
+          <div class="grid lg:grid-cols-[2fr_3fr]">
+            <div class="p-8 lg:p-10 flex flex-col justify-center border-b lg:border-b-0 lg:border-r border-white/[.05]">
+              <div class="flex items-start gap-4 mb-5">
+                <div class="w-12 h-12 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <svg class="w-6 h-6 text-blue-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+                  </svg>
+                </div>
+                <div>
+                  <div class="font-zh text-[11px] text-blue-400 uppercase tracking-[.18em] mb-1">02</div>
+                  <h3 class="font-zh font-bold text-white text-xl leading-snug">极致的自动化执行</h3>
+                </div>
+              </div>
+              <p class="font-zh text-sm text-white/45 leading-[1.9]">
+                只需一句话下达任务，它会自动检索、自我诊断、自动修改代码甚至运行测试，彻底解放双手。
+              </p>
+            </div>
+            <div class="p-8 lg:p-10 flex items-center">
+              <div class="term w-full rounded-xl p-5 text-xs font-mono space-y-2">
+                <div>
+                  <span class="text-violet-400">›</span>
+                  <span class="text-white/65 ml-2">"检查这个表单的无障碍设计，修复所有问题"</span>
+                </div>
+                <div class="text-white/28 space-y-1 pl-4">
+                  <p>▸ 扫描 12 个表单组件…</p>
+                  <p>▸ 发现 4 处 aria-label 缺失、2 处色彩对比不足</p>
+                  <p>▸ 自动修复并运行可访问性测试…</p>
+                </div>
+                <div class="pl-4">
+                  <span class="text-emerald-400">✓</span>
+                  <span class="text-white/50 ml-2">6 处问题已修复 · WCAG AA 合规 · 0 人工介入</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 3: 所想即所得的降维打击 -->
+        <div class="card rounded-2xl overflow-hidden reveal" style="transition-delay:.2s">
+          <div class="grid lg:grid-cols-[2fr_3fr]">
+            <div class="p-8 lg:p-10 flex flex-col justify-center border-b lg:border-b-0 lg:border-r border-white/[.05]">
+              <div class="flex items-start gap-4 mb-5">
+                <div class="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <svg class="w-6 h-6 text-emerald-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                </div>
+                <div>
+                  <div class="font-zh text-[11px] text-emerald-400 uppercase tracking-[.18em] mb-1">03</div>
+                  <h3 class="font-zh font-bold text-white text-xl leading-snug">所想即所得的降维打击</h3>
+                </div>
+              </div>
+              <p class="font-zh text-sm text-white/45 leading-[1.9]">
+                跳过繁杂的切图与标注环节，将脑海中的交互创意直接转化为生产环境可用的真实界面。
+              </p>
+            </div>
+            <div class="p-8 lg:p-10 flex items-center">
+              <div class="w-full grid grid-cols-[1fr_auto_1fr] items-center gap-4">
+                <div class="rounded-xl border border-white/[.06] bg-white/[.02] p-5 text-center">
+                  <div class="font-zh text-[11px] text-white/30 uppercase tracking-widest mb-2">传统工作流</div>
+                  <div class="font-zh text-xs text-white/40 leading-[2]">设计稿<br/>↓ 标注切图<br/>↓ 开发联调<br/>↓ 多轮返工</div>
+                  <div class="font-zh text-[11px] text-rose-400/65 mt-3 font-medium">≥ 3 天</div>
+                </div>
+                <svg class="w-5 h-5 text-violet-400/60 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                <div class="rounded-xl border border-violet-500/20 bg-violet-500/[.05] p-5 text-center">
+                  <div class="font-zh text-[11px] text-violet-400/80 uppercase tracking-widest mb-2">Claude Code</div>
+                  <div class="font-zh text-xs text-white/55 leading-[2]">一句描述<br/>↓ 自动生成<br/>↓ 实时预览<br/>↓ 直接部署</div>
+                  <div class="font-zh text-[11px] text-emerald-400/75 mt-3 font-medium">≤ 30 分钟</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <div class="divider mx-8"></div>
+
+
+  <!-- ═══════════════ LIVE DEMOS ═══════════════ -->
+  <section id="demos" class="py-28 px-6 relative overflow-hidden bg-panel">
+    <div class="orb w-[560px] h-[420px] opacity-[.07]" style="background:radial-gradient(ellipse,#6b5af6,transparent 65%); top:-60px; right:-100px"></div>
+    <div class="orb w-[340px] h-[340px] opacity-[.06]" style="background:radial-gradient(circle,#06b6d4,transparent 65%); bottom:-40px; left:-60px"></div>
+
+    <div class="max-w-6xl mx-auto">
+
+      <div class="text-center mb-16 reveal">
+        <span class="badge mb-5">真实案例演示</span>
+        <h2 class="font-zh font-black text-3xl md:text-[2.6rem] text-white leading-tight tracking-[-0.025em]">
+          以下能力，<span class="g-text">现场当堂验证</span>
+        </h2>
+        <p class="font-zh text-white/35 mt-4 max-w-2xl mx-auto leading-relaxed">
+          不是宣传页上的空话——这四个 Demo 是 Claude Code 在真实项目中直接执行的结果，<br class="hidden md:block"/>你可以在课堂上实时重现每一个步骤
+        </p>
+      </div>
+
+      <div class="space-y-8">
+
+        <!-- ── Demo 01 : SVG Icon Generation ── -->
+        <div class="card rounded-2xl p-7 reveal">
+          <div class="flex flex-wrap items-start gap-4 mb-6">
+            <div class="flex items-center gap-3 flex-1 min-w-0">
+              <div class="w-9 h-9 rounded-xl bg-violet-500/10 border border-violet-500/20 flex items-center justify-center flex-shrink-0">
+                <span class="font-display font-bold text-violet-400 text-sm">01</span>
+              </div>
+              <div>
+                <div class="font-zh text-[11px] text-violet-400 uppercase tracking-[.16em] mb-0.5">UI 图标全自动生成</div>
+                <h3 class="font-zh font-bold text-white text-lg leading-snug">8 个 SVG 矢量图标，从自然语言直接生成</h3>
+              </div>
+            </div>
+            <span class="badge flex-shrink-0" style="color:#34d399;border-color:rgba(52,211,153,.3);background:rgba(52,211,153,.07)">实时生成 · 零路径勾勒</span>
+          </div>
+
+          <div class="term rounded-xl p-4 mb-6 text-xs font-mono">
+            <span class="text-violet-400">›</span>
+            <span class="text-white/60 ml-2">"帮我生成一套线性描边风格 SaaS 产品图标：通知、订单、数据、用户、搜索、设置、收藏、代码"</span>
+          </div>
+
+          <div class="grid grid-cols-4 sm:grid-cols-8 gap-3">
+
+            <div class="flex flex-col items-center gap-2 group cursor-pointer">
+              <div class="w-14 h-14 rounded-xl bg-white/[.03] border border-white/[.06] flex items-center justify-center group-hover:border-violet-500/45 group-hover:bg-violet-500/08 transition-all duration-200">
+                <svg class="w-6 h-6 text-violet-300" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+                </svg>
+              </div>
+              <span class="font-zh text-[10px] text-white/32">通知</span>
+            </div>
+
+            <div class="flex flex-col items-center gap-2 group cursor-pointer">
+              <div class="w-14 h-14 rounded-xl bg-white/[.03] border border-white/[.06] flex items-center justify-center group-hover:border-blue-500/45 group-hover:bg-blue-500/08 transition-all duration-200">
+                <svg class="w-6 h-6 text-blue-300" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/>
+                  <line x1="3" y1="6" x2="21" y2="6"/>
+                  <path d="M16 10a4 4 0 01-8 0"/>
+                </svg>
+              </div>
+              <span class="font-zh text-[10px] text-white/32">订单</span>
+            </div>
+
+            <div class="flex flex-col items-center gap-2 group cursor-pointer">
+              <div class="w-14 h-14 rounded-xl bg-white/[.03] border border-white/[.06] flex items-center justify-center group-hover:border-cyan-500/45 group-hover:bg-cyan-500/08 transition-all duration-200">
+                <svg class="w-6 h-6 text-cyan-300" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <line x1="18" y1="20" x2="18" y2="10"/>
+                  <line x1="12" y1="20" x2="12" y2="4"/>
+                  <line x1="6" y1="20" x2="6" y2="14"/>
+                  <line x1="2" y1="20" x2="22" y2="20"/>
+                </svg>
+              </div>
+              <span class="font-zh text-[10px] text-white/32">数据</span>
+            </div>
+
+            <div class="flex flex-col items-center gap-2 group cursor-pointer">
+              <div class="w-14 h-14 rounded-xl bg-white/[.03] border border-white/[.06] flex items-center justify-center group-hover:border-emerald-500/45 group-hover:bg-emerald-500/08 transition-all duration-200">
+                <svg class="w-6 h-6 text-emerald-300" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/>
+                  <circle cx="12" cy="7" r="4"/>
+                </svg>
+              </div>
+              <span class="font-zh text-[10px] text-white/32">用户</span>
+            </div>
+
+            <div class="flex flex-col items-center gap-2 group cursor-pointer">
+              <div class="w-14 h-14 rounded-xl bg-white/[.03] border border-white/[.06] flex items-center justify-center group-hover:border-pink-500/45 group-hover:bg-pink-500/08 transition-all duration-200">
+                <svg class="w-6 h-6 text-pink-300" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <circle cx="11" cy="11" r="8"/>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                </svg>
+              </div>
+              <span class="font-zh text-[10px] text-white/32">搜索</span>
+            </div>
+
+            <div class="flex flex-col items-center gap-2 group cursor-pointer">
+              <div class="w-14 h-14 rounded-xl bg-white/[.03] border border-white/[.06] flex items-center justify-center group-hover:border-amber-500/45 group-hover:bg-amber-500/08 transition-all duration-200">
+                <svg class="w-6 h-6 text-amber-300" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="3"/>
+                  <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>
+                </svg>
+              </div>
+              <span class="font-zh text-[10px] text-white/32">设置</span>
+            </div>
+
+            <div class="flex flex-col items-center gap-2 group cursor-pointer">
+              <div class="w-14 h-14 rounded-xl bg-white/[.03] border border-white/[.06] flex items-center justify-center group-hover:border-rose-500/45 group-hover:bg-rose-500/08 transition-all duration-200">
+                <svg class="w-6 h-6 text-rose-300" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/>
+                </svg>
+              </div>
+              <span class="font-zh text-[10px] text-white/32">收藏</span>
+            </div>
+
+            <div class="flex flex-col items-center gap-2 group cursor-pointer">
+              <div class="w-14 h-14 rounded-xl bg-white/[.03] border border-white/[.06] flex items-center justify-center group-hover:border-indigo-500/45 group-hover:bg-indigo-500/08 transition-all duration-200">
+                <svg class="w-6 h-6 text-indigo-300" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <polyline points="16 18 22 12 16 6"/>
+                  <polyline points="8 6 2 12 8 18"/>
+                </svg>
+              </div>
+              <span class="font-zh text-[10px] text-white/32">代码</span>
+            </div>
+
+          </div>
+          <p class="font-zh text-[11px] text-white/20 mt-5 text-center">↑ 以上图标均为 Claude Code 根据文字描述直接输出的 SVG 代码 · 可在任意尺寸无损缩放</p>
+        </div>
+
+
+        <!-- ── Demo 02 : Wireframe → HiFi Toggle ── -->
+        <div class="card rounded-2xl p-7 reveal">
+          <div class="flex flex-wrap items-start gap-4 mb-6">
+            <div class="flex items-center gap-3 flex-1 min-w-0">
+              <div class="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center flex-shrink-0">
+                <span class="font-display font-bold text-blue-400 text-sm">02</span>
+              </div>
+              <div>
+                <div class="font-zh text-[11px] text-blue-400 uppercase tracking-[.16em] mb-0.5">草图秒变高保真</div>
+                <h3 class="font-zh font-bold text-white text-lg leading-snug">线框图 → 生产级前端定价组件（点击切换对比）</h3>
+              </div>
+            </div>
+            <button id="hifi-toggle-btn" onclick="toggleHiFi()" class="glass-cta font-zh font-semibold text-xs text-white/90 px-4 py-2 rounded-lg flex-shrink-0 flex items-center gap-1.5">
+              <span id="hifi-label">切换至 高保真</span>
+              <svg class="w-3.5 h-3.5 relative z-10" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 18h3a2 2 0 002-2v-3M3 16v3a2 2 0 002 2h3"/></svg>
+            </button>
+          </div>
+
+          <div class="term rounded-xl p-4 mb-6 text-xs font-mono">
+            <span class="text-violet-400">›</span>
+            <span class="text-white/60 ml-2">"把这个定价页线框图转成响应式 React 组件，三档方案，Pro 高亮推荐，支持 Tailwind CSS 深色模式"</span>
+          </div>
+
+          <!-- Wireframe -->
+          <div id="view-wireframe">
+            <div class="text-center mb-3">
+              <span class="font-zh text-xs text-white/28 px-3 py-1 border border-white/10 rounded-full">低保真线框图 · 输入</span>
+            </div>
+            <div class="bg-[#0e0e1c] rounded-xl p-6 border border-white/[.05]">
+              <div class="max-w-3xl mx-auto">
+                <div class="text-center mb-6 space-y-2">
+                  <div class="h-5 bg-white/10 rounded-full w-44 mx-auto"></div>
+                  <div class="h-3 bg-white/05 rounded-full w-72 mx-auto"></div>
+                </div>
+                <div class="grid grid-cols-3 gap-4">
+                  <div class="border border-white/10 rounded-xl p-4 space-y-3">
+                    <div class="h-3 bg-white/10 rounded-full w-14"></div>
+                    <div class="h-7 bg-white/08 rounded-lg w-20"></div>
+                    <div class="space-y-1.5">
+                      <div class="h-2 bg-white/05 rounded-full w-full"></div>
+                      <div class="h-2 bg-white/05 rounded-full w-4/5"></div>
+                      <div class="h-2 bg-white/05 rounded-full w-full"></div>
+                    </div>
+                    <div class="h-8 bg-white/07 rounded-lg w-full mt-2"></div>
+                  </div>
+                  <div class="border border-white/18 rounded-xl p-4 space-y-3 relative">
+                    <div class="absolute -top-2.5 left-1/2 -translate-x-1/2 h-5 bg-white/15 rounded-full w-14"></div>
+                    <div class="h-3 bg-white/15 rounded-full w-14"></div>
+                    <div class="h-7 bg-white/12 rounded-lg w-20"></div>
+                    <div class="space-y-1.5">
+                      <div class="h-2 bg-white/08 rounded-full w-full"></div>
+                      <div class="h-2 bg-white/08 rounded-full w-4/5"></div>
+                      <div class="h-2 bg-white/08 rounded-full w-full"></div>
+                      <div class="h-2 bg-white/08 rounded-full w-3/4"></div>
+                    </div>
+                    <div class="h-8 bg-white/14 rounded-lg w-full mt-2"></div>
+                  </div>
+                  <div class="border border-white/10 rounded-xl p-4 space-y-3">
+                    <div class="h-3 bg-white/10 rounded-full w-20"></div>
+                    <div class="h-7 bg-white/08 rounded-lg w-20"></div>
+                    <div class="space-y-1.5">
+                      <div class="h-2 bg-white/05 rounded-full w-full"></div>
+                      <div class="h-2 bg-white/05 rounded-full w-4/5"></div>
+                      <div class="h-2 bg-white/05 rounded-full w-full"></div>
+                    </div>
+                    <div class="h-8 bg-white/07 rounded-lg w-full mt-2"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- HiFi -->
+          <div id="view-hifi" class="hidden">
+            <div class="text-center mb-3">
+              <span class="font-zh text-xs text-emerald-400/70 px-3 py-1 border border-emerald-500/25 rounded-full bg-emerald-500/07">高保真组件 · Claude Code 输出</span>
+            </div>
+            <div class="bg-[#08080f] rounded-xl p-6 border border-white/[.05]">
+              <div class="max-w-3xl mx-auto">
+                <div class="text-center mb-7">
+                  <h4 class="font-zh font-bold text-white text-xl mb-1.5">选择适合你的方案</h4>
+                  <p class="font-zh text-white/38 text-sm">所有方案均包含 14 天免费试用，随时可取消</p>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div class="rounded-xl border border-white/10 p-5 bg-white/[.02]">
+                    <div class="font-zh text-white/55 text-sm font-medium mb-3">Starter</div>
+                    <div class="flex items-baseline gap-1 mb-4">
+                      <span class="font-display font-bold text-white text-3xl">¥99</span>
+                      <span class="font-zh text-white/32 text-xs">/月</span>
+                    </div>
+                    <ul class="space-y-2 mb-5">
+                      <li class="flex items-center gap-2 font-zh text-xs text-white/48"><svg class="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>5 个项目</li>
+                      <li class="flex items-center gap-2 font-zh text-xs text-white/48"><svg class="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>10 GB 存储</li>
+                      <li class="flex items-center gap-2 font-zh text-xs text-white/48"><svg class="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>基础导出功能</li>
+                    </ul>
+                    <button class="w-full py-2 rounded-lg border border-white/14 font-zh text-xs text-white/55 hover:border-white/28 transition-colors">开始试用</button>
+                  </div>
+                  <div class="rounded-xl p-5 relative" style="background:linear-gradient(145deg,rgba(109,89,255,.14),rgba(59,130,246,.09));border:1px solid rgba(139,92,246,.42)">
+                    <div class="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full font-zh text-[10px] font-bold text-white" style="background:linear-gradient(135deg,#7c3aed,#3b82f6)">推荐方案</div>
+                    <div class="font-zh text-violet-300 text-sm font-semibold mb-3">Pro</div>
+                    <div class="flex items-baseline gap-1 mb-4">
+                      <span class="font-display font-bold text-white text-3xl">¥299</span>
+                      <span class="font-zh text-white/32 text-xs">/月</span>
+                    </div>
+                    <ul class="space-y-2 mb-5">
+                      <li class="flex items-center gap-2 font-zh text-xs text-white/72"><svg class="w-3.5 h-3.5 text-violet-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>无限项目</li>
+                      <li class="flex items-center gap-2 font-zh text-xs text-white/72"><svg class="w-3.5 h-3.5 text-violet-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>100 GB 存储</li>
+                      <li class="flex items-center gap-2 font-zh text-xs text-white/72"><svg class="w-3.5 h-3.5 text-violet-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>高级导出 + API</li>
+                      <li class="flex items-center gap-2 font-zh text-xs text-white/72"><svg class="w-3.5 h-3.5 text-violet-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>优先客服支持</li>
+                    </ul>
+                    <button class="w-full py-2 rounded-lg font-zh font-semibold text-xs text-white" style="background:linear-gradient(135deg,#7c3aed,#3b82f6);box-shadow:0 4px 18px rgba(109,89,255,.38)">立即升级</button>
+                  </div>
+                  <div class="rounded-xl border border-white/10 p-5 bg-white/[.02]">
+                    <div class="font-zh text-white/55 text-sm font-medium mb-3">Enterprise</div>
+                    <div class="flex items-baseline gap-1 mb-4">
+                      <span class="font-display font-bold text-white text-2xl">定制报价</span>
+                    </div>
+                    <ul class="space-y-2 mb-5">
+                      <li class="flex items-center gap-2 font-zh text-xs text-white/48"><svg class="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>私有化部署</li>
+                      <li class="flex items-center gap-2 font-zh text-xs text-white/48"><svg class="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>无限存储空间</li>
+                      <li class="flex items-center gap-2 font-zh text-xs text-white/48"><svg class="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>专属技术支持</li>
+                    </ul>
+                    <button class="w-full py-2 rounded-lg border border-white/14 font-zh text-xs text-white/55 hover:border-white/28 transition-colors">联系销售</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+
+        <!-- ── Demo 03 : UI Diagnosis ── -->
+        <div class="card rounded-2xl p-7 reveal">
+          <div class="flex flex-wrap items-start gap-4 mb-6">
+            <div class="flex items-center gap-3 flex-1 min-w-0">
+              <div class="w-9 h-9 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center flex-shrink-0">
+                <span class="font-display font-bold text-cyan-400 text-sm">03</span>
+              </div>
+              <div>
+                <div class="font-zh text-[11px] text-cyan-400 uppercase tracking-[.16em] mb-0.5">界面智能诊断与重构</div>
+                <h3 class="font-zh font-bold text-white text-lg leading-snug">自动发现 UI 缺陷，直接输出修复后代码</h3>
+              </div>
+            </div>
+            <div class="flex gap-1.5 flex-shrink-0">
+              <button onclick="showDiag('before')" id="diag-before-btn" class="font-zh text-xs px-3 py-1.5 rounded-lg border transition-all bg-white/08 border-white/20 text-white/80">诊断前</button>
+              <button onclick="showDiag('after')"  id="diag-after-btn"  class="font-zh text-xs px-3 py-1.5 rounded-lg border transition-all border-white/08 text-white/30">修复后</button>
+            </div>
+          </div>
+
+          <div class="term rounded-xl p-4 mb-6 text-xs font-mono">
+            <span class="text-violet-400">›</span>
+            <span class="text-white/60 ml-2">"审查这个登录表单的无障碍问题和交互缺陷，列出所有问题并直接帮我修复"</span>
+          </div>
+
+          <!-- Before -->
+          <div id="diag-before" class="bg-[#0e0e1c] rounded-xl p-8 border border-white/[.05]">
+            <div class="max-w-xs mx-auto space-y-4 relative">
+              <!-- Issue annotations -->
+              <div class="absolute -right-4 md:-right-12 top-0 space-y-8 text-right hidden sm:block">
+                <span class="font-zh text-[10px] text-rose-400/85 bg-rose-500/10 border border-rose-500/20 rounded px-1.5 py-0.5 whitespace-nowrap">⚠ 标题对比度不足</span>
+                <span class="font-zh text-[10px] text-amber-400/85 bg-amber-500/10 border border-amber-500/20 rounded px-1.5 py-0.5 whitespace-nowrap">⚠ 缺少 label</span>
+                <span class="font-zh text-[10px] text-amber-400/85 bg-amber-500/10 border border-amber-500/20 rounded px-1.5 py-0.5 whitespace-nowrap">⚠ 缺少 label</span>
+                <span class="font-zh text-[10px] text-rose-400/85 bg-rose-500/10 border border-rose-500/20 rounded px-1.5 py-0.5 whitespace-nowrap">⚠ 无 focus 样式</span>
+              </div>
+              <div class="pb-3 border-b border-rose-500/18">
+                <h4 class="font-zh font-medium text-center" style="color:rgba(255,255,255,.28);font-size:1.2rem">登录你的账户</h4>
+              </div>
+              <input class="w-full bg-white/[.03] border border-amber-500/35 rounded-lg px-4 py-2.5 text-xs outline-none" style="color:rgba(255,255,255,.3)" placeholder="邮箱地址（无 label）"/>
+              <input type="password" class="w-full bg-white/[.03] border border-amber-500/35 rounded-lg px-4 py-2.5 text-xs outline-none" style="color:rgba(255,255,255,.3)" placeholder="密码（无 label）"/>
+              <button class="w-full py-2.5 rounded-lg font-zh text-sm border border-rose-500/25" style="background:rgba(109,89,255,.28);color:rgba(255,255,255,.45)">登 录</button>
+              <p class="font-zh text-xs text-center text-rose-400/70">共检测到 <strong>4 处</strong> 无障碍缺陷</p>
+            </div>
+          </div>
+
+          <!-- After -->
+          <div id="diag-after" class="hidden bg-[#0e0e1c] rounded-xl p-8 border border-emerald-500/20">
+            <div class="max-w-xs mx-auto space-y-4">
+              <div class="text-center mb-1">
+                <span class="font-zh text-[11px] text-emerald-400/75 bg-emerald-500/08 border border-emerald-500/20 rounded-full px-3 py-1">✓ 4 处缺陷已自动修复</span>
+              </div>
+              <div class="pb-3">
+                <h4 class="font-zh font-bold text-white text-xl text-center">登录你的账户</h4>
+              </div>
+              <div>
+                <label class="font-zh text-xs text-white/55 mb-1.5 block font-medium">邮箱地址</label>
+                <input class="w-full bg-white/[.04] border border-white/14 rounded-lg px-4 py-2.5 text-white text-sm outline-none focus:border-violet-500/55 transition-colors" placeholder="name@example.com"/>
+              </div>
+              <div>
+                <label class="font-zh text-xs text-white/55 mb-1.5 block font-medium">密码</label>
+                <input type="password" class="w-full bg-white/[.04] border border-white/14 rounded-lg px-4 py-2.5 text-white text-sm outline-none focus:border-violet-500/55 transition-colors" placeholder="输入密码"/>
+              </div>
+              <button class="w-full py-2.5 rounded-lg font-zh font-semibold text-sm text-white" style="background:linear-gradient(135deg,#7c3aed,#3b82f6);box-shadow:0 4px 16px rgba(109,89,255,.35)">登录</button>
+              <p class="font-zh text-[11px] text-white/28 text-center">已修复：标题对比度 · 两处 aria-label · focus 环样式</p>
+            </div>
+          </div>
+        </div>
+
+
+        <!-- ── Demo 04 : B2B Interactive Table ── -->
+        <div class="card rounded-2xl p-7 reveal">
+          <div class="flex flex-wrap items-start gap-4 mb-6">
+            <div class="flex items-center gap-3 flex-1 min-w-0">
+              <div class="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center flex-shrink-0">
+                <span class="font-display font-bold text-emerald-400 text-sm">04</span>
+              </div>
+              <div>
+                <div class="font-zh text-[11px] text-emerald-400 uppercase tracking-[.16em] mb-0.5">复杂 UX 逻辑无缝落地</div>
+                <h3 class="font-zh font-bold text-white text-lg leading-snug">B 端项目管理面板——筛选搜索完整可交互</h3>
+              </div>
+            </div>
+            <span class="badge flex-shrink-0" style="color:#34d399;border-color:rgba(52,211,153,.3);background:rgba(52,211,153,.07)">可交互 Demo</span>
+          </div>
+
+          <div class="term rounded-xl p-4 mb-6 text-xs font-mono">
+            <span class="text-violet-400">›</span>
+            <span class="text-white/60 ml-2">"做一个 B 端项目列表，按状态筛选（进行中 / 已完成 / 延期），支持关键词搜索，显示负责人、优先级、截止日期"</span>
+          </div>
+
+          <div class="bg-[#09090f] rounded-xl border border-white/[.05] overflow-hidden">
+            <!-- Toolbar -->
+            <div class="flex flex-wrap items-center gap-3 p-4 border-b border-white/[.04]">
+              <div class="flex gap-1" id="filter-tabs">
+                <button onclick="filterTable('all')"    id="tab-all"   class="font-zh text-xs px-3 py-1.5 rounded-lg transition-all bg-violet-500/15 border border-violet-500/30 text-violet-300">全部</button>
+                <button onclick="filterTable('active')" id="tab-active" class="font-zh text-xs px-3 py-1.5 rounded-lg transition-all border border-transparent text-white/38 hover:text-white/60">进行中</button>
+                <button onclick="filterTable('done')"   id="tab-done"   class="font-zh text-xs px-3 py-1.5 rounded-lg transition-all border border-transparent text-white/38 hover:text-white/60">已完成</button>
+                <button onclick="filterTable('delay')"  id="tab-delay"  class="font-zh text-xs px-3 py-1.5 rounded-lg transition-all border border-transparent text-white/38 hover:text-white/60">延期</button>
+              </div>
+              <div class="relative ml-auto">
+                <svg class="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/28" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input id="table-search" oninput="filterTable(currentFilter)" class="bg-white/[.03] border border-white/09 rounded-lg pl-8 pr-4 py-1.5 text-xs font-zh text-white/65 placeholder-white/22 outline-none focus:border-violet-500/38 w-44 transition-colors" placeholder="搜索项目或负责人…"/>
+              </div>
+            </div>
+            <!-- Table head -->
+            <div class="grid items-center gap-2 px-4 py-2.5 border-b border-white/[.04]" style="grid-template-columns:2fr 1fr 1fr 1fr 1fr">
+              <div class="font-zh text-[10px] text-white/25 uppercase tracking-widest">项目名称</div>
+              <div class="font-zh text-[10px] text-white/25 uppercase tracking-widest">负责人</div>
+              <div class="font-zh text-[10px] text-white/25 uppercase tracking-widest">状态</div>
+              <div class="font-zh text-[10px] text-white/25 uppercase tracking-widest">优先级</div>
+              <div class="font-zh text-[10px] text-white/25 uppercase tracking-widest">截止日期</div>
+            </div>
+            <!-- Rows -->
+            <div id="table-body" class="divide-y divide-white/[.03]"></div>
+            <!-- Footer -->
+            <div class="px-4 py-3 border-t border-white/[.04]">
+              <span id="row-count" class="font-zh text-[11px] text-white/22"></span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <div class="divider mx-8"></div>
+
+
+  <!-- ═══════════════ PAIN POINTS ═══════════════ -->
+  <section id="pain" class="py-28 px-6 relative overflow-hidden">
+    <div class="orb w-[420px] h-[420px] opacity-[.07]" style="background:radial-gradient(circle,#f43f5e,transparent 68%); top:0; right:-100px"></div>
+    <div class="max-w-6xl mx-auto">
+
+      <div class="text-center mb-16 reveal">
+        <span class="badge mb-5">设计师的现实困境</span>
+        <h2 class="font-zh font-black text-3xl md:text-[2.6rem] text-white leading-tight tracking-[-0.025em]">
+          你是否也卡在这些<span class="g-text-warm">岗前障碍</span>？
+        </h2>
+        <p class="font-zh text-white/35 mt-4 max-w-lg mx-auto leading-relaxed">从设计到落地，横亘着一条鸿沟——直到现在</p>
+      </div>
+
+      <div class="grid md:grid-cols-3 gap-6">
+
+        <div class="card rounded-2xl p-7 reveal">
+          <div class="w-11 h-11 rounded-xl bg-rose-500/10 border border-rose-500/18 flex items-center justify-center mb-5">
+            <svg class="w-5 h-5 text-rose-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          </div>
+          <h3 class="font-zh font-semibold text-white text-lg mb-2.5">设计稿只是一张图</h3>
+          <p class="font-zh text-sm text-white/38 leading-relaxed">精心打磨的 Figma 作品最终以 PNG 存在，无法直接变成可交付的真实产品，面试时无从展示完整能力</p>
+          <div class="mt-5 pt-4 border-t border-white/[.05] text-[11px] text-rose-400/55 font-zh">
+            设计师通病 · 面试硬伤
+          </div>
+        </div>
+
+        <div class="card rounded-2xl p-7 reveal" style="transition-delay:.1s">
+          <div class="w-11 h-11 rounded-xl bg-amber-500/10 border border-amber-500/18 flex items-center justify-center mb-5">
+            <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          </div>
+          <h3 class="font-zh font-semibold text-white text-lg mb-2.5">前端学习曲线过陡</h3>
+          <p class="font-zh text-sm text-white/38 leading-relaxed">HTML / CSS / JS / React / TypeScript——仅技术栈选择就令转行学员无所适从，更别说真正动手落地</p>
+          <div class="mt-5 pt-4 border-t border-white/[.05] text-[11px] text-amber-400/55 font-zh">
+            转行痛点 · 时间成本极高
+          </div>
+        </div>
+
+        <div class="card rounded-2xl p-7 reveal" style="transition-delay:.2s">
+          <div class="w-11 h-11 rounded-xl bg-violet-500/10 border border-violet-500/18 flex items-center justify-center mb-5">
+            <svg class="w-5 h-5 text-violet-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          </div>
+          <h3 class="font-zh font-semibold text-white text-lg mb-2.5">普通 AI 助手的瓶颈</h3>
+          <p class="font-zh text-sm text-white/38 leading-relaxed">ChatGPT 生成的代码需要手动粘贴、调试、运行——本质上你仍在手动操作，效率瓶颈依然存在</p>
+          <div class="mt-5 pt-4 border-t border-white/[.05] text-[11px] text-violet-400/55 font-zh">
+            工具局限 · 仍需大量手工介入
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="divider mx-8"></div>
+
+
+  <!-- ═══════════════ SOLUTION ═══════════════ -->
+  <section id="solution" class="py-28 px-6 relative overflow-hidden bg-panel">
+    <div class="orb w-[500px] h-[500px] opacity-[.1]" style="background:radial-gradient(circle,#6b5af6,transparent 65%); bottom:-80px; left:-100px"></div>
+
+    <div class="max-w-6xl mx-auto">
+      <div class="text-center mb-16 reveal">
+        <span class="badge mb-5">破局之道</span>
+        <h2 class="font-zh font-black text-3xl md:text-[2.6rem] text-white leading-tight tracking-[-0.025em]">
+          Claude Code 的<span class="g-text">根本不同</span>
+        </h2>
+        <p class="font-zh text-white/38 mt-4 max-w-2xl mx-auto leading-relaxed">
+          它不是一个聊天框——它是直接在你终端里运行的 AI 工程师，读写文件、执行命令、理解整个项目
+        </p>
+      </div>
+
+      <div class="grid lg:grid-cols-2 gap-10 items-start">
+
+        <!-- Comparison -->
+        <div class="space-y-4 reveal">
+          <div class="card rounded-xl p-6">
+            <h4 class="font-zh text-[11px] font-semibold text-white/30 uppercase tracking-[.16em] mb-5">普通 AI 助手</h4>
+            <ul class="space-y-3">
+              <li class="flex items-center gap-3 font-zh text-sm text-white/35">
+                <svg class="w-4 h-4 text-rose-400/70 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                生成代码片段，需手动复制粘贴到编辑器
+              </li>
+              <li class="flex items-center gap-3 font-zh text-sm text-white/35">
+                <svg class="w-4 h-4 text-rose-400/70 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                不了解项目结构，代码频繁出现冲突
+              </li>
+              <li class="flex items-center gap-3 font-zh text-sm text-white/35">
+                <svg class="w-4 h-4 text-rose-400/70 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                每次对话重新开始，上下文完全丢失
+              </li>
+              <li class="flex items-center gap-3 font-zh text-sm text-white/35">
+                <svg class="w-4 h-4 text-rose-400/70 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                无法运行并验证生成的代码是否可用
+              </li>
+            </ul>
+          </div>
+
+          <div class="card comp-yes rounded-xl p-6">
+            <h4 class="font-zh text-[11px] font-semibold text-violet-400 uppercase tracking-[.16em] mb-5">Claude Code</h4>
+            <ul class="space-y-3">
+              <li class="flex items-center gap-3 font-zh text-sm text-white/75">
+                <svg class="w-4 h-4 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                直接在项目中创建、编辑、重构所有文件
+              </li>
+              <li class="flex items-center gap-3 font-zh text-sm text-white/75">
+                <svg class="w-4 h-4 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                理解完整项目上下文与设计规范
+              </li>
+              <li class="flex items-center gap-3 font-zh text-sm text-white/75">
+                <svg class="w-4 h-4 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                跨会话持久记忆，迭代越来越精准
+              </li>
+              <li class="flex items-center gap-3 font-zh text-sm text-white/75">
+                <svg class="w-4 h-4 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                自动执行命令，实时反馈构建结果
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Capability grid -->
+        <div class="grid grid-cols-2 gap-4 reveal" style="transition-delay:.15s">
+
+          <div class="card rounded-xl p-5 group">
+            <div class="w-9 h-9 rounded-lg bg-violet-500/12 border border-violet-500/18 flex items-center justify-center mb-3.5">
+              <svg class="w-4.5 h-4.5 text-violet-400" style="width:18px;height:18px" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+            </div>
+            <h4 class="font-zh text-sm font-semibold text-white mb-1">设计稿解析</h4>
+            <p class="font-zh text-[12px] text-white/35 leading-relaxed">Figma 截图 → 组件结构 + Design Token</p>
+          </div>
+
+          <div class="card rounded-xl p-5">
+            <div class="w-9 h-9 rounded-lg bg-blue-500/12 border border-blue-500/18 flex items-center justify-center mb-3.5">
+              <svg style="width:18px;height:18px" class="text-blue-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+            </div>
+            <h4 class="font-zh text-sm font-semibold text-white mb-1">多框架支持</h4>
+            <p class="font-zh text-[12px] text-white/35 leading-relaxed">React / Vue / 原生 HTML，任意技术栈</p>
+          </div>
+
+          <div class="card rounded-xl p-5">
+            <div class="w-9 h-9 rounded-lg bg-cyan-500/12 border border-cyan-500/18 flex items-center justify-center mb-3.5">
+              <svg style="width:18px;height:18px" class="text-cyan-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            </div>
+            <h4 class="font-zh text-sm font-semibold text-white mb-1">响应式自动适配</h4>
+            <p class="font-zh text-[12px] text-white/35 leading-relaxed">移动端 / 平板 / 桌面端一次生成</p>
+          </div>
+
+          <div class="card rounded-xl p-5">
+            <div class="w-9 h-9 rounded-lg bg-emerald-500/12 border border-emerald-500/18 flex items-center justify-center mb-3.5">
+              <svg style="width:18px;height:18px" class="text-emerald-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            </div>
+            <h4 class="font-zh text-sm font-semibold text-white mb-1">交互原型直出</h4>
+            <p class="font-zh text-[12px] text-white/35 leading-relaxed">动效、状态切换、过渡一次完成</p>
+          </div>
+
+          <div class="card rounded-xl p-5 col-span-2">
+            <div class="flex items-center gap-3 mb-3">
+              <div class="w-9 h-9 rounded-lg bg-pink-500/12 border border-pink-500/18 flex items-center justify-center flex-shrink-0">
+                <svg style="width:18px;height:18px" class="text-pink-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              </div>
+              <h4 class="font-zh text-sm font-semibold text-white">设计系统持续同步</h4>
+            </div>
+            <p class="font-zh text-[12px] text-white/35 leading-relaxed">Design Token、色彩系统、字体规范自动同步到代码库，设计与开发始终保持一致，消除还原误差</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="divider mx-8"></div>
+
+
+  <!-- ═══════════════ WORKFLOW ═══════════════ -->
+  <section id="workflow" class="py-28 px-6 relative overflow-hidden">
+    <div class="orb w-[500px] h-[400px] opacity-[.07]" style="background:radial-gradient(ellipse,#a78bfa,transparent 65%); top:50%; left:50%; transform:translate(-50%,-50%)"></div>
+
+    <div class="max-w-4xl mx-auto">
+      <div class="text-center mb-16 reveal">
+        <span class="badge mb-5">全链路工作流</span>
+        <h2 class="font-zh font-black text-3xl md:text-[2.6rem] text-white leading-tight tracking-[-0.025em]">
+          从想法到<span class="g-text">真实代码</span>的五步范式
+        </h2>
+        <p class="font-zh text-white/35 mt-4 max-w-lg mx-auto">每一步 Claude Code 全程辅助，设计师只需专注创意决策</p>
+      </div>
+
+      <div class="relative pl-14">
+        <div class="tl-line"></div>
+
+        <!-- Step 1 -->
+        <div class="relative mb-8 reveal">
+          <div class="absolute left-[-46px] w-11 h-11 rounded-full flex items-center justify-center border border-violet-500/30" style="background:rgba(109,89,255,.1);backdrop-filter:blur(8px)">
+            <span class="font-display font-bold text-[13px] text-violet-400">01</span>
+          </div>
+          <div class="card rounded-2xl p-6 ml-2">
+            <h3 class="font-zh font-semibold text-white mb-2">描述设计意图</h3>
+            <p class="font-zh text-sm text-white/42 leading-relaxed mb-3.5">用中文自然语言告诉 Claude Code 你想要的风格、交互和体验目标，无需任何技术术语</p>
+            <div class="term text-xs p-3.5 rounded-xl">
+              <span class="text-violet-400">›</span>
+              <span class="text-white/55 ml-2 font-mono leading-relaxed">"帮我做一个 SaaS 定价页，参考 Linear 极简风格，三档方案，支持年付月付切换动画"</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 2 -->
+        <div class="relative mb-8 reveal" style="transition-delay:.08s">
+          <div class="absolute left-[-46px] w-11 h-11 rounded-full flex items-center justify-center border border-blue-500/30" style="background:rgba(59,130,246,.08);backdrop-filter:blur(8px)">
+            <span class="font-display font-bold text-[13px] text-blue-400">02</span>
+          </div>
+          <div class="card rounded-2xl p-6 ml-2">
+            <h3 class="font-zh font-semibold text-white mb-2">提供设计稿或参考</h3>
+            <p class="font-zh text-sm text-white/42 leading-relaxed mb-3.5">直接上传 Figma 导出截图、设计稿 PNG，或提供参考网站，Claude Code 自动解析视觉结构</p>
+            <div class="flex flex-wrap gap-2">
+              <span class="badge" style="font-size:.63rem">Figma 截图</span>
+              <span class="badge" style="font-size:.63rem">参考网站 URL</span>
+              <span class="badge" style="font-size:.63rem">手绘草图照片</span>
+              <span class="badge" style="font-size:.63rem">现有代码文件</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 3 -->
+        <div class="relative mb-8 reveal" style="transition-delay:.16s">
+          <div class="absolute left-[-46px] w-11 h-11 rounded-full flex items-center justify-center border border-cyan-500/30" style="background:rgba(6,182,212,.08);backdrop-filter:blur(8px)">
+            <span class="font-display font-bold text-[13px] text-cyan-400">03</span>
+          </div>
+          <div class="card rounded-2xl p-6 ml-2">
+            <h3 class="font-zh font-semibold text-white mb-2">自动生成完整代码</h3>
+            <p class="font-zh text-sm text-white/42 leading-relaxed mb-3.5">Claude Code 在你的项目目录中直接创建文件、安装依赖、配置构建——全程无需手动操作</p>
+            <div class="term text-xs p-3.5 rounded-xl space-y-1 font-mono">
+              <p><span class="text-emerald-400">✓</span><span class="text-white/45 ml-2">创建 PricingPage.tsx · PricingCard.tsx</span></p>
+              <p><span class="text-emerald-400">✓</span><span class="text-white/45 ml-2">安装 @headlessui/react framer-motion</span></p>
+              <p><span class="text-emerald-400">✓</span><span class="text-white/45 ml-2">配置 tailwind.config.js（同步设计 token）</span></p>
+              <p><span class="text-emerald-400">✓</span><span class="text-white/45 ml-2">npm run dev → localhost:3000 已就绪</span></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 4 -->
+        <div class="relative mb-8 reveal" style="transition-delay:.24s">
+          <div class="absolute left-[-46px] w-11 h-11 rounded-full flex items-center justify-center border border-emerald-500/30" style="background:rgba(16,185,129,.08);backdrop-filter:blur(8px)">
+            <span class="font-display font-bold text-[13px] text-emerald-400">04</span>
+          </div>
+          <div class="card rounded-2xl p-6 ml-2">
+            <h3 class="font-zh font-semibold text-white mb-2">浏览器预览 · 对话式迭代</h3>
+            <p class="font-zh text-sm text-white/42 leading-relaxed">在浏览器实时看到效果后，直接用中文描述调整细节。Claude Code 像搭档一样响应每一次修改指令</p>
+          </div>
+        </div>
+
+        <!-- Step 5 -->
+        <div class="relative reveal" style="transition-delay:.32s">
+          <div class="absolute left-[-46px] w-11 h-11 rounded-full flex items-center justify-center border border-pink-500/30" style="background:rgba(236,72,153,.08);backdrop-filter:blur(8px)">
+            <span class="font-display font-bold text-[13px] text-pink-400">05</span>
+          </div>
+          <div class="card comp-yes rounded-2xl p-6 ml-2">
+            <div class="flex items-center gap-2.5 mb-2">
+              <h3 class="font-zh font-semibold text-white">交付生产就绪的产品</h3>
+              <span class="badge" style="color:#34d399;border-color:rgba(52,211,153,.3);background:rgba(52,211,153,.07);font-size:.62rem">DONE</span>
+            </div>
+            <p class="font-zh text-sm text-white/42 leading-relaxed">完整响应式布局、优化的性能、可读的代码——可直接一键部署到 Vercel / Netlify</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="divider mx-8"></div>
+
+
+  <!-- ═══════════════ AUDIENCE ═══════════════ -->
+  <section id="audience" class="py-28 px-6 bg-panel relative overflow-hidden">
+    <div class="orb w-[380px] h-[380px] opacity-[.08]" style="background:radial-gradient(circle,#6b5af6,transparent 65%); bottom:-40px; right:10%"></div>
+
+    <div class="max-w-6xl mx-auto">
+      <div class="text-center mb-16 reveal">
+        <span class="badge mb-5">这场宣讲会，为你而设计</span>
+        <h2 class="font-zh font-black text-3xl md:text-[2.6rem] text-white leading-tight tracking-[-0.025em]">
+          两类人群，同一条<span class="g-text">破局路径</span>
+        </h2>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-8 mb-12">
+
+        <!-- 在校学生 -->
+        <div class="card rounded-2xl p-8 reveal relative overflow-hidden">
+          <div class="absolute top-0 right-0 w-48 h-48 rounded-full opacity-[.04]" style="background:radial-gradient(circle,#a78bfa,transparent); transform:translate(30%,-30%)"></div>
+          <div class="flex items-center gap-4 mb-7">
+            <div class="w-13 h-13 rounded-2xl flex items-center justify-center flex-shrink-0" style="width:52px;height:52px;background:linear-gradient(135deg,rgba(109,89,255,.25),rgba(59,130,246,.15));border:1px solid rgba(139,92,246,.22)">
+              <svg class="w-6 h-6 text-violet-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </div>
+            <div>
+              <h3 class="font-zh font-bold text-white text-xl">在校设计专业学生</h3>
+              <p class="font-zh text-xs text-white/30 mt-0.5">UI/UX · 视觉传达 · 数字媒体</p>
+            </div>
+          </div>
+          <ul class="space-y-4">
+            <li class="flex gap-3 font-zh text-sm text-white/58">
+              <svg class="w-4 h-4 text-violet-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+              掌握"设计即产品"能力，简历直接拉开差距
+            </li>
+            <li class="flex gap-3 font-zh text-sm text-white/58">
+              <svg class="w-4 h-4 text-violet-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+              毕业设计可提交真实可运行的网页产品
+            </li>
+            <li class="flex gap-3 font-zh text-sm text-white/58">
+              <svg class="w-4 h-4 text-violet-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+              打通设计 → 开发全链路，面试谈薪更有底气
+            </li>
+            <li class="flex gap-3 font-zh text-sm text-white/58">
+              <svg class="w-4 h-4 text-violet-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+              在作品集中展示可交互的真实原型
+            </li>
+          </ul>
+        </div>
+
+        <!-- 转行学员 -->
+        <div class="card rounded-2xl p-8 reveal relative overflow-hidden" style="transition-delay:.12s">
+          <div class="absolute top-0 right-0 w-48 h-48 rounded-full opacity-[.04]" style="background:radial-gradient(circle,#06b6d4,transparent); transform:translate(30%,-30%)"></div>
+          <div class="flex items-center gap-4 mb-7">
+            <div class="flex items-center justify-center flex-shrink-0 rounded-2xl" style="width:52px;height:52px;background:linear-gradient(135deg,rgba(6,182,212,.22),rgba(59,130,246,.14));border:1px solid rgba(6,182,212,.2)">
+              <svg class="w-6 h-6 text-cyan-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            </div>
+            <div>
+              <h3 class="font-zh font-bold text-white text-xl">零基础转行学员</h3>
+              <p class="font-zh text-xs text-white/30 mt-0.5">非科班出身 · 跨行业转型</p>
+            </div>
+          </div>
+          <ul class="space-y-4">
+            <li class="flex gap-3 font-zh text-sm text-white/58">
+              <svg class="w-4 h-4 text-cyan-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+              不需要学会写代码，就能独立交付前端页面
+            </li>
+            <li class="flex gap-3 font-zh text-sm text-white/58">
+              <svg class="w-4 h-4 text-cyan-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+              1 周内完成完整个人 Portfolio 网站搭建
+            </li>
+            <li class="flex gap-3 font-zh text-sm text-white/58">
+              <svg class="w-4 h-4 text-cyan-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+              用 AI 工具优势弥补年限不足，快速建立竞争力
+            </li>
+            <li class="flex gap-3 font-zh text-sm text-white/58">
+              <svg class="w-4 h-4 text-cyan-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+              直接面向创业团队 / 自由接单的全栈设计能力
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Quote -->
+      <div class="card rounded-2xl p-10 text-center reveal">
+        <blockquote class="font-zh text-xl md:text-2xl font-light text-white/60 leading-[1.85] max-w-3xl mx-auto" style="letter-spacing:.01em">
+          "未来的设计师不是会写代码的设计师，<br class="hidden md:block"/>
+          而是<span class="g-text font-medium">懂得驾驭 AI 工具</span>的创造者。"
+        </blockquote>
+        <p class="font-zh text-xs text-white/22 mt-5">—— 本次宣讲会核心理念</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="divider mx-8"></div>
+
+
+  <!-- ═══════════════ AGENDA ═══════════════ -->
+  <section class="py-28 px-6 relative overflow-hidden">
+    <div class="max-w-4xl mx-auto">
+      <div class="text-center mb-16 reveal">
+        <span class="badge mb-5">宣讲日程</span>
+        <h2 class="font-zh font-black text-3xl md:text-[2.6rem] text-white leading-tight tracking-[-0.025em]">
+          90 分钟<span class="g-text-white">沉浸式实战</span>
+        </h2>
+        <p class="font-zh text-white/35 mt-4 text-sm">周日上午 9:30–11:00 · 全程现场直播操作，零剪辑，零 PPT 灌输</p>
+      </div>
+
+      <div class="space-y-2.5 reveal">
+
+        <div class="flex items-start gap-5 card rounded-xl px-6 py-5">
+          <span class="font-mono text-[11px] text-violet-400 mt-0.5 w-16 flex-shrink-0">09:30</span>
+          <div class="flex-1 min-w-0">
+            <h4 class="font-zh font-semibold text-white text-sm">开场：AI 工具演进与设计工作的范式转移</h4>
+            <p class="font-zh text-xs text-white/28 mt-1">从 Copilot 到 Claude Code——效率跃升的本质原因</p>
+          </div>
+          <span class="badge flex-shrink-0" style="font-size:.62rem">15 min</span>
+        </div>
+
+        <div class="flex items-start gap-5 card rounded-xl px-6 py-5" style="transition-delay:.05s">
+          <span class="font-mono text-[11px] text-blue-400 mt-0.5 w-16 flex-shrink-0">09:45</span>
+          <div class="flex-1 min-w-0">
+            <h4 class="font-zh font-semibold text-white text-sm">实操演示：Figma 设计稿 → 生产代码全流程</h4>
+            <p class="font-zh text-xs text-white/28 mt-1">真实电商项目案例，完整展示 5 步工作流</p>
+          </div>
+          <span class="badge flex-shrink-0" style="font-size:.62rem">35 min</span>
+        </div>
+
+        <div class="flex items-start gap-5 card rounded-xl px-6 py-5" style="transition-delay:.1s">
+          <span class="font-mono text-[11px] text-cyan-400 mt-0.5 w-16 flex-shrink-0">10:20</span>
+          <div class="flex-1 min-w-0">
+            <h4 class="font-zh font-semibold text-white text-sm">学员互动：提交你的设计稿，现场完成转化</h4>
+            <p class="font-zh text-xs text-white/28 mt-1">参与者可上传自己的 Figma 截图，当场演示代码生成</p>
+          </div>
+          <span class="badge flex-shrink-0" style="font-size:.62rem">20 min</span>
+        </div>
+
+        <div class="flex items-start gap-5 card rounded-xl px-6 py-5" style="transition-delay:.15s">
+          <span class="font-mono text-[11px] text-emerald-400 mt-0.5 w-16 flex-shrink-0">10:40</span>
+          <div class="flex-1 min-w-0">
+            <h4 class="font-zh font-semibold text-white text-sm">职业路径：如何在简历和面试中体现 AI 能力</h4>
+            <p class="font-zh text-xs text-white/28 mt-1">岗位需求拆解、作品集策略、2026 年行业趋势</p>
+          </div>
+          <span class="badge flex-shrink-0" style="font-size:.62rem">15 min</span>
+        </div>
+
+        <div class="flex items-start gap-5 card comp-yes rounded-xl px-6 py-5" style="transition-delay:.2s">
+          <span class="font-mono text-[11px] text-violet-400 mt-0.5 w-16 flex-shrink-0">10:55</span>
+          <div class="flex-1 min-w-0">
+            <h4 class="font-zh font-semibold text-white text-sm">Q&amp;A · 无限制答疑</h4>
+            <p class="font-zh text-xs text-white/28 mt-1">不设议题边界，任何问题都可以问 · 11:00 准时结束</p>
+          </div>
+          <span class="badge flex-shrink-0" style="font-size:.62rem">5 min</span>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <div class="divider mx-8"></div>
+
+
+  <!-- ═══════════════ REGISTER / CTA ═══════════════ -->
+  <section id="register" class="py-32 px-6 relative overflow-hidden">
+    <div class="orb w-[700px] h-[600px] opacity-[.2]" style="background:radial-gradient(ellipse,#6b5af6,transparent 62%); top:50%; left:50%; transform:translate(-50%,-50%)"></div>
+    <div class="orb w-[300px] h-[300px] opacity-[.1] animate-float2" style="background:radial-gradient(circle,#06b6d4,transparent 65%); bottom:-40px; left:20%"></div>
+
+    <div class="relative z-10 max-w-2xl mx-auto text-center reveal">
+      <span class="badge mb-7">明天见</span>
+      <h2 class="font-zh font-black text-4xl md:text-5xl text-white leading-[1.06] tracking-[-0.03em] mb-4">
+        开始你的<br/><span class="g-text">全链路设计</span>之旅
+      </h2>
+      <p class="font-zh text-white/38 text-lg leading-relaxed mb-10">
+        90 分钟，改变你对"设计师能做什么"的认知上限
+      </p>
+
+      <!-- Info card -->
+      <div class="card rounded-2xl p-8 mb-8 text-left">
+        <div class="grid grid-cols-3 gap-4 mb-6 text-center">
+          <div>
+            <div class="font-zh text-[11px] text-white/28 uppercase tracking-widest mb-1">时间</div>
+            <div class="font-zh text-white font-semibold text-sm">周日 9:30–11:00</div>
+          </div>
+          <div class="border-x border-white/[.06]">
+            <div class="font-zh text-[11px] text-white/28 uppercase tracking-widest mb-1">时长</div>
+            <div class="font-zh text-white font-semibold text-sm">90 分钟</div>
+          </div>
+          <div>
+            <div class="font-zh text-[11px] text-white/28 uppercase tracking-widest mb-1">形式</div>
+            <div class="font-zh text-white font-semibold text-sm">线下</div>
+          </div>
+        </div>
+
+        <!-- Address row -->
+        <div class="flex items-center gap-3 px-4 py-3 rounded-xl mb-6" style="background:rgba(109,89,255,.07);border:1px solid rgba(139,92,246,.18)">
+          <svg class="w-4 h-4 text-violet-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+            <circle cx="12" cy="10" r="3"/>
+          </svg>
+          <span class="font-zh text-sm text-white/65">深圳市龙华区民治向南商业大厦 4 层 · 优途设计</span>
+        </div>
+
+        <div class="space-y-2.5 mb-8">
+          <div class="flex items-center gap-3 font-zh text-sm text-white/55">
+            <svg class="w-4 h-4 text-violet-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+            报名即获取课前资料包（Figma 模板 + Claude Code 安装指南）
+          </div>
+          <div class="flex items-center gap-3 font-zh text-sm text-white/55">
+            <svg class="w-4 h-4 text-violet-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+            全程录播，错过现场也可后续回看
+          </div>
+          <div class="flex items-center gap-3 font-zh text-sm text-white/55">
+            <svg class="w-4 h-4 text-violet-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+            加入专属学员群，持续获取设计 AI 资源更新
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-3">
+          <a href="#" class="glass-cta font-zh font-semibold text-base text-white/95 px-8 py-3.5 rounded-xl flex-1 flex items-center justify-center gap-2 cursor-pointer group">
+            <span>立即报名参与</span>
+            <svg class="w-4 h-4 relative z-10 group-hover:translate-x-0.5 transition-transform" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+          </a>
+          <a href="#" class="ghost-cta font-zh font-medium text-base text-white/55 px-6 py-3.5 rounded-xl flex items-center justify-center gap-2 cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            加入答疑群
+          </a>
+        </div>
+      </div>
+
+      <p class="font-zh text-xs text-white/20">名额有限，先报先得</p>
+    </div>
+  </section>
+
+
+  <!-- ═══════════════ FOOTER ═══════════════ -->
+  <footer class="bg-panel border-t border-white/[.05] pt-20 pb-10 px-6 relative overflow-hidden">
+    <div class="orb w-[500px] h-[300px] opacity-[.08]" style="background:radial-gradient(ellipse,#6b5af6,transparent 65%); top:50%; left:50%; transform:translate(-50%,-50%)"></div>
+
+    <div class="relative z-10 max-w-xl mx-auto text-center">
+
+      <!-- Brand mark -->
+      <div class="flex items-center justify-center gap-3 mb-6">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-600 to-blue-500 flex items-center justify-center shadow-lg shadow-violet-900/40">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
+          </svg>
+        </div>
+        <span class="font-zh font-bold text-white/75 text-base tracking-wide">Claude Code 宣讲会</span>
+      </div>
+
+      <p class="font-zh text-white/28 text-sm mb-10 leading-relaxed">
+        全链路设计新范式 · 为设计学员与转行人群专题定制
+      </p>
+
+      <!-- Divider line -->
+      <div class="w-20 h-px mx-auto mb-10" style="background:linear-gradient(90deg,transparent,rgba(139,92,246,.55),transparent)"></div>
+
+      <!-- Contact card -->
+      <div class="card rounded-2xl px-8 py-8 mb-8 inline-block w-full">
+        <p class="font-zh text-[11px] text-white/28 uppercase tracking-[.2em] mb-5">课程咨询 · 报名入口</p>
+
+        <!-- Line 1 -->
+        <p class="font-zh text-white text-xl font-semibold mb-3 tracking-wide">
+          优途设计，180-1879-6460
+        </p>
+
+        <!-- Line 2 -->
+        <div class="inline-flex items-center gap-2.5 bg-violet-500/10 border border-violet-500/20 rounded-full px-5 py-2.5 mt-1">
+          <svg class="w-3.5 h-3.5 text-violet-400 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          </svg>
+          <p class="font-zh text-violet-300/85 text-sm font-medium">
+            添加咨询微信：180-1879-6460
+          </p>
+        </div>
+      </div>
+
+      <!-- Bottom meta -->
+      <p class="font-zh text-white/15 text-xs">© 2026 优途设计 · All rights reserved</p>
+    </div>
+  </footer>
+
+
+  <!-- ═══════════════ JS ═══════════════ -->
+  <script>
+    // Reveal on scroll
+    const observer = new IntersectionObserver(
+      entries => entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('visible') }),
+      { threshold: 0.1, rootMargin: '0px 0px -36px 0px' }
+    )
+    document.querySelectorAll('.reveal').forEach(el => observer.observe(el))
+
+    // Active nav highlight
+    const sections = document.querySelectorAll('section[id]')
+    const navLinks  = document.querySelectorAll('nav a[href^="#"]')
+    new IntersectionObserver(entries => {
+      entries.forEach(e => {
+        if (e.isIntersecting) {
+          navLinks.forEach(l => {
+            const active = l.getAttribute('href') === '#' + e.target.id
+            l.style.color = active ? 'rgba(255,255,255,.85)' : ''
+          })
+        }
+      })
+    }, { threshold: 0.45 }).observe && sections.forEach(s =>
+      new IntersectionObserver(entries => {
+        entries.forEach(e => {
+          if (!e.isIntersecting) return
+          navLinks.forEach(l => {
+            const active = l.getAttribute('href') === '#' + e.target.id
+            l.style.color = active ? 'rgba(255,255,255,.85)' : ''
+          })
+        })
+      }, { threshold: 0.45 }).observe(s)
+    )
+
+    // Smooth scroll
+    document.querySelectorAll('a[href^="#"]').forEach(a =>
+      a.addEventListener('click', e => {
+        const t = document.querySelector(a.getAttribute('href'))
+        if (t) { e.preventDefault(); t.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
+      })
+    )
+
+    // Floating particles in hero
+    const hero = document.querySelector('section')
+    function spawnParticle() {
+      if (!hero) return
+      const d = document.createElement('div')
+      const size = Math.random() * 3 + 1
+      Object.assign(d.style, {
+        position:'absolute', borderRadius:'50%',
+        width: size + 'px', height: size + 'px',
+        background: `rgba(${Math.random()>.5?'139,92,246':'59,130,246'},${Math.random()*.5+.2})`,
+        left: Math.random() * 100 + '%',
+        top:  Math.random() * 100 + '%',
+        pointerEvents: 'none', zIndex: 5,
+        animation: `fadeIn .3s ease forwards`,
+        transition: 'transform 4s ease, opacity 4s ease',
+      })
+      hero.appendChild(d)
+      requestAnimationFrame(() => {
+        d.style.transform = `translate(${(Math.random()-.5)*60}px, ${-(Math.random()*80+40)}px)`
+        d.style.opacity = '0'
+      })
+      setTimeout(() => d.remove(), 4200)
+    }
+    setInterval(spawnParticle, 700)
+
+
+    // ── Demo 02 : Wireframe ↔ HiFi toggle ──
+    let isHiFi = false
+    function toggleHiFi() {
+      isHiFi = !isHiFi
+      document.getElementById('view-wireframe').classList.toggle('hidden', isHiFi)
+      document.getElementById('view-hifi').classList.toggle('hidden', !isHiFi)
+      document.getElementById('hifi-label').textContent = isHiFi ? '切换至 线框图' : '切换至 高保真'
+    }
+
+    // ── Demo 03 : Diagnosis toggle ──
+    function showDiag(mode) {
+      const isBefore = mode === 'before'
+      document.getElementById('diag-before').classList.toggle('hidden', !isBefore)
+      document.getElementById('diag-after').classList.toggle('hidden',  isBefore)
+      const activeClass   = 'font-zh text-xs px-3 py-1.5 rounded-lg border transition-all bg-white/08 border-white/20 text-white/80'
+      const inactiveClass = 'font-zh text-xs px-3 py-1.5 rounded-lg border transition-all border-white/08 text-white/30'
+      document.getElementById('diag-before-btn').className = isBefore ? activeClass : inactiveClass
+      document.getElementById('diag-after-btn').className  = isBefore ? inactiveClass : activeClass
+    }
+
+    // ── Demo 04 : B2B interactive table ──
+    const projects = [
+      { name:'电商首页视觉重设计',   owner:'张晓雯', status:'active', priority:'high',   due:'2026-03-20' },
+      { name:'用户中心 V2.0',       owner:'李明远', status:'active', priority:'medium',  due:'2026-03-25' },
+      { name:'支付流程优化',         owner:'王思琪', status:'done',   priority:'high',   due:'2026-03-10' },
+      { name:'数据报表看板',         owner:'陈佳佳', status:'delay',  priority:'high',   due:'2026-03-08' },
+      { name:'移动端全面适配',       owner:'刘浩然', status:'active', priority:'low',    due:'2026-04-01' },
+      { name:'设计系统组件库搭建',   owner:'张晓雯', status:'done',   priority:'medium', due:'2026-03-05' },
+      { name:'B 端权限管理模块',     owner:'赵子轩', status:'delay',  priority:'medium', due:'2026-03-12' },
+      { name:'登录 / 注册页重构',   owner:'李明远', status:'done',   priority:'low',    due:'2026-03-01' },
+    ]
+    const statusMap = {
+      active: { label:'进行中', cls:'bg-blue-500/12 border border-blue-500/28 text-blue-300' },
+      done:   { label:'已完成', cls:'bg-emerald-500/12 border border-emerald-500/28 text-emerald-300' },
+      delay:  { label:'延期',   cls:'bg-rose-500/12 border border-rose-500/28 text-rose-300' },
+    }
+    const priorityMap = {
+      high:   { label:'高', cls:'text-rose-400 font-semibold' },
+      medium: { label:'中', cls:'text-amber-400' },
+      low:    { label:'低', cls:'text-white/30' },
+    }
+    let currentFilter = 'all'
+
+    function filterTable(filter) {
+      if (filter !== undefined) currentFilter = filter
+      const search = (document.getElementById('table-search')?.value || '').toLowerCase()
+
+      ;['all','active','done','delay'].forEach(id => {
+        const el = document.getElementById('tab-' + id)
+        if (!el) return
+        el.className = (id === currentFilter)
+          ? 'font-zh text-xs px-3 py-1.5 rounded-lg transition-all bg-violet-500/15 border border-violet-500/30 text-violet-300'
+          : 'font-zh text-xs px-3 py-1.5 rounded-lg transition-all border border-transparent text-white/38 hover:text-white/60'
+      })
+
+      const rows = projects.filter(p => {
+        const matchFilter = currentFilter === 'all' || p.status === currentFilter
+        const matchSearch = !search || p.name.includes(search) || p.owner.includes(search)
+        return matchFilter && matchSearch
+      })
+
+      const tbody = document.getElementById('table-body')
+      if (!tbody) return
+      if (rows.length === 0) {
+        tbody.innerHTML = '<div class="px-4 py-8 text-center font-zh text-sm text-white/22">暂无匹配项目</div>'
+      } else {
+        tbody.innerHTML = rows.map(p => `
+          <div class="grid items-center gap-2 px-4 py-3 hover:bg-white/[.02] transition-colors" style="grid-template-columns:2fr 1fr 1fr 1fr 1fr">
+            <div class="font-zh text-sm text-white/80 font-medium truncate">${p.name}</div>
+            <div class="font-zh text-xs text-white/42">${p.owner}</div>
+            <div><span class="font-zh text-[11px] px-2 py-0.5 rounded-full ${statusMap[p.status].cls}">${statusMap[p.status].label}</span></div>
+            <div class="font-zh text-xs ${priorityMap[p.priority].cls}">${priorityMap[p.priority].label}</div>
+            <div class="font-mono text-xs text-white/32">${p.due}</div>
+          </div>`).join('')
+      }
+      const counter = document.getElementById('row-count')
+      if (counter) counter.textContent = `共 ${rows.length} 个项目`
+    }
+
+    // Init table on load
+    filterTable('all')
+  </script>
+
+</body>
+</html>
